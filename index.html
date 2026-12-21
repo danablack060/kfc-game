@@ -1410,7 +1410,7 @@ const styles=[
  {build:'athletic',sleeve:true,skin:[.758,.449,.32],hair:[.059,.044,.041],shorts:[.816,.826,.843],trim:[.07,.07,.08],beard:true,longHair:true,scale:1.018},
  {build:'athletic',conor:true,ink:true,skin:[.83,.6,.5],hair:[.43,.31,.22],shorts:[.04,.36,.19],panel:[.03,.032,.036],trim:[.03,.032,.036],beard:true,scale:1.008},
  {build:'athletic',agsin:true,skin:[.805,.545,.395],hair:[.05,.04,.038],shorts:[.6,.05,.06],trim:[.93,.93,.91],scale:1.012},
- {build:'athletic',volk:true,skin:[.795,.53,.405],hair:[.2,.15,.11],shorts:[.05,.34,.16],trim:[.05,.05,.06],scale:.94}
+ {build:'athletic',volk:true,skin:[.795,.53,.405],hair:[.2,.15,.11],shorts:[.05,.34,.16],trim:[.05,.05,.06],scale:.94,bulk:1.1}
 ];
 const sole=[.125,.135,.15],leather=[.095,.102,.117];
 // Shape-preserving interpolation keeps the foot moving smoothly through contact.
@@ -1893,6 +1893,7 @@ function renderSkin11(style,hip,chest,front,across,face,ear,nape,torsoAxes,sides
  let R=unit(cross(F,T)),root=clamp((t-.145)/.344);root=root*root*(3-2*root);
  let local=unit(cross(T,R));R=unit(lerp(S,R,root));F=unit(lerp(F,local,root));
  if(bend){R=unit(lerp(R,S,bend));F=unit(lerp(F,face,bend))}
+ {let k=1+((style.bulk||1)-1)*(1-bend);if(k!==1){F=mul(F,k);R=mul(R,k*1.04)}}
  M.set(center,i*12);M.set(F,i*12+3);M.set(T,i*12+6);M.set(R,i*12+9)
  }
  for(let s of [-1,1]){
@@ -1903,7 +1904,7 @@ function renderSkin11(style,hip,chest,front,across,face,ear,nape,torsoAxes,sides
  let flat=abs(foot[1])<.67&&ankle[1]<.15;
  if(flat)foot=unit([foot[0],0,foot[2]]);else foot=unit(add(foot,mul(ankleDir,.23)));
  let shinFront=add(foot,mul(normal,.19)),quadFront=unit(add(add(mul(ankleDir,.83),mul(foot,.58)),mul(normal,.38)));
- let frames=[frame11(a,b,pull,.975),frame11(b,lerp(b,c,.909),returnDir,.952),frame11(leg,knee,quadFront,1),frame11(knee,ankle,shinFront,.98),frame11(ankle,add(ankle,mul(foot,.146)),flat?Y:ankleDir,.979)];
+ const bk=style.bulk||1,ba1=1+(bk-1)*1.5,bl1=1+(bk-1)*.9;let frames=[frame11(a,b,pull,.975*ba1),frame11(b,lerp(b,c,.909),returnDir,.952*ba1),frame11(leg,knee,quadFront,bl1),frame11(knee,ankle,shinFront,.98*bl1),frame11(ankle,add(ankle,mul(foot,.146)),flat?Y:ankleDir,.979)];
  for(let f of frames){for(let z=0;z<4;z++)M.set(f[z],i*12+z*3);i++}
  }
  for(let i=0,j=0;i<n;i++){
@@ -1947,8 +1948,8 @@ const SHORTS_TRUNK=[[-0.288, 0.112, 0.096], [-0.207, 0.153, 0.124], [-0.131, 0.1
 function rig(f,time){
  let style=styles[picks[f.id]],{skin,hair,shorts}=style,trim=style.trim,shade=mul(skin,.81);
 // Body dimensions are independent of the hit ranges and movement scale.
- const width=.978,depth=.966;
- const limbs=style.longHair?.787:.821;
+ const bulk=style.bulk||1,width=.978*bulk,depth=.966*(1+(bulk-1)*.8);
+ const limbs=(style.longHair?.787:.821)*(1+(bulk-1)*1.1);
  function taper(rows,k){return rows.map(([t,r,w=r])=>[t,r*k,w*k])}
  let t=f.move?clamp(f.elapsed/f.move.total):0,mid=f.move?f.move.contact/f.move.total:.45;
  const key=wrestle?'':f.move?.pose||f.move?.key||'';
