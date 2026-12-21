@@ -432,6 +432,10 @@ main:has(#menu:not([hidden])) #reader10,main:has(#post:not([hidden])) #reader10{
 #musRow11{display:flex;align-items:center;gap:10px}
 #ytWrap11{display:none;align-self:flex-end}#music11.yt #ytWrap11{display:block}
 #ytWrap11{position:fixed!important;left:-9999px;top:0;width:2px;height:2px;overflow:hidden;opacity:0}
+#music11.adOpen #ytWrap11{position:absolute!important;left:auto;right:0;top:auto;bottom:calc(100% + 8px);width:auto;height:auto;opacity:1;overflow:visible;background:#0c1119f2;border-left:3px solid #ffd337;padding:8px}
+#music11.adOpen #ytWrap11::before{content:'Press "Skip" in the video';display:block;font:700 11px Arial;color:#ffd337;margin-bottom:6px}
+#music11.adOpen #ytWrap11 iframe{pointer-events:auto}
+#music11:not(.yt) #musAd{display:none}
 #ytWrap11 iframe{pointer-events:none;display:block;width:200px;height:200px;border:0;background:#000}
 #ytNote11{font:700 11px Arial;color:#ffd337;max-width:420px;text-align:left}#ytNote11:empty{display:none}
 #songs11{position:absolute;inset:6vh 4vw auto auto;z-index:9;width:min(560px,92vw);max-height:86vh;overflow:auto;background:#0b1019f5;border-top:3px solid #ffd337;padding:18px 20px;text-align:left}
@@ -592,7 +596,7 @@ main:has(#menu:not([hidden])) #reader10,main:has(#post:not([hidden])) #reader10{
 </div>
 <button id="doneBtn">Done</button>
 </div>
-<div id="music11"><div id="ytWrap11"><div id="ytBox11"></div></div><div id="musRow11"><span class="musIcon">♪</span><div class="musText"><small>Menu music <i id="musCount"></i></small><strong id="musTitle"></strong></div><button id="musNext" aria-label="Next song" title="Next song (N)">Next song ⏭</button><button id="musLoad" hidden></button></div><div id="ytNote11"></div><input type="file" id="musFile" accept="audio/*,.mp3,.m4a,.ogg,.wav,.flac" multiple hidden></div>
+<div id="music11"><div id="ytWrap11"><div id="ytBox11"></div></div><div id="musRow11"><span class="musIcon">♪</span><div class="musText"><small>Menu music <i id="musCount"></i></small><strong id="musTitle"></strong></div><button id="musNext" aria-label="Next song" title="Next song (N)">Next song ⏭</button><button id="musAd" title="Show the video so you can press YouTube's Skip ad">Skip ad</button><button id="musLoad" hidden></button></div><div id="ytNote11"></div><input type="file" id="musFile" accept="audio/*,.mp3,.m4a,.ogg,.wav,.flac" multiple hidden></div>
 <div id="songs11" hidden style="display:none"><h3>Menu songs</h3><p>Paste a YouTube link for each song. Songs left empty are skipped.</p><div id="songRows11"></div>
 <p id="songsMsg11"></p><div class="songsBtns"><button id="songsSave11">Save</button><button id="songsFiles11">Use song files instead</button><button id="songsClear11" hidden>Remove song files</button><button id="songsClose11">Close</button></div>
 <p class="songsHelp"><b id="songsFile11"></b><br>If YouTube won't play when the game is opened by double-clicking, open it from a web address instead (for example GitHub Pages or a local web server).</p></div>
@@ -3792,6 +3796,9 @@ function musicUI11(){
 music11.audio.onended=()=>musicPlay11(music11.index+1);
 music11.audio.onerror=()=>{if(musicHave11()>1)musicPlay11(music11.index+1)};
 $('musNext').onclick=e=>{e.stopPropagation();music11.started=true;if(ytMode11()){ytNext11(1,true);return}musicPlay11(music11.index+1)};
+let adT11=0;
+function adBox11(open){$('music11').classList.toggle('adOpen',open);$('musAd').textContent=open?'Hide':'Skip ad';clearTimeout(adT11);if(open)adT11=setTimeout(()=>adBox11(false),20000)}
+$('musAd').onclick=e=>{e.stopPropagation();adBox11(!$('music11').classList.contains('adOpen'))};
 const musPrevGone11=e=>{e.stopPropagation();music11.started=true;if(ytMode11()){ytNext11(-1,true);return}musicPlay11(music11.index-1+SONGS11.length,-1)};
 
 $('musFile').onchange=e=>{musicAdd11(e.target.files);e.target.value=''};
