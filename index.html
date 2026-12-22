@@ -1686,6 +1686,7 @@ function track(t,...points){
  return mix(points[i+1],points[i+3],x*x*(3-2*x))+x*(1-x)*h*((1-x)*tangent(i)-x*tangent(i+2))
 }
 function kickPose(f,key,t,mid,span,base,side,scale,phase){
+ if(key==='p')return spinPose17(f,t,mid,span,base,side,scale,phase);
  const wheel=key==='p',left=['m','v','t'].includes(key),low=['b','t'].includes(key),high=wheel||key==='y'||key==='v';
  const sign=left?-1:1,rad=PI/180;
  const at=(...keys)=>track(t,...keys);
@@ -1758,6 +1759,101 @@ function kickPose(f,key,t,mid,span,base,side,scale,phase){
  return {hip,chest,up,axes,front,across,pel,waist,face,ear,headUp,shoulders,pelvis,blend,limbPose,glove,power}
 }
 
+
+// Animation only: the contact frame, range, stamina and impact are unchanged.
+function spinPose17(f,t,mid,span,base,side,scale,phase){
+ const u=t<mid?.52*t/mid:.52+.48*(t-mid)/(1-mid);
+ const k=(...p)=>track(u,...p),ease=x=>clamp(x)**2*(3-2*clamp(x));
+ const blend=ease(u/.16)*ease((1-u)/.18),power=k(0,0,.18,.12,.34,.5,.52,1,.65,.65,.82,.08,1,0);
+ const angle=k(0,0,.13,-24,.27,65,.39,170,.52,265,.68,345,.83,360,1,360);
+ const pelvis=angle+22,shoulders=angle+k(0,35,.22,58,.39,63,.52,35,.72,15,1,35);
+ const gaze=k(0,11,.18,-10,.34,170,.45,307,.52,356,.69,371,1,371);
+ const rad=PI/180,vec=(x,y,z)=>[cos(f.yaw)*x-sin(f.yaw)*side*z,y,sin(f.yaw)*x+cos(f.yaw)*side*z];
+ const radial=(a,d=1,h=0)=>vec(d*cos(a*rad),h,d*sin(a*rad));
+ const point=(x,y,z)=>add(base,mul(vec(x,y,z),scale));
+ const height=k(0,.91,.15,.80,.32,.89,.52,.93,.70,.89,.85,.81,1,.91)+.012*sin(phase)*(1-blend);
+ const hip=point(.06*power,height,-.05*blend);
+ const up=unit(add(Y,add(radial(angle,-.11-.23*power),radial(angle+90,.13*power))));
+ const chest=add(hip,mul(up,.49*scale));
+ const axes=(a,normal=up)=>{let r=unit(cross(radial(a),normal));return [unit(cross(normal,r)),r]};
+ const [front,across]=axes(shoulders),[pel,waist]=axes(pelvis),headUp=unit(lerp(Y,up,.38)),[face,ear]=axes(gaze,headUp);
+ function limbPose(s){
+  if(s<0){
+   const rest=point(.335,.077,-.174),plant=point(.08,.075,-.145),w=ease(u/.24)*ease((1-u)/.25);
+   let ankle=lerp(rest,plant,w);ankle[1]+=.03*sin(PI*w);
+   let toe=add(ankle,mul(radial(k(0,-6,.24,44,.4,135,.52,218,.75,330,1,354),1,-.22),.151*scale));
+   return {ankle,toe,aim:radial(angle+15),attacking:false}
+  }
+  const range=clamp(span/scale-.16,.68,.98);
+  const az=k(0,152,.17,144,.30,215,.40,285,.52,360,.65,415,.78,482,1,512);
+  const r=k(0,.377,.16,.39,.30,.34,.40,.55,.52,range,.61,range*.91,.77,.38,1,.377);
+  const high=f.move?.key==='S'?1.10:1.49;
+  const h=k(0,.077,.16,.077,.30,.46,.40,high*.78,.52,high,.63,high*.76,.78,.37,1,.077);
+  const ankle=add(base,mul(radial(az,r,h),scale));
+  const toe=add(ankle,mul(unit(radial(az+k(0,-109,.3,40,.52,88,.71,38,1,-109),1,.10*power)),.156*scale));
+  return {ankle,toe,aim:radial(angle+60,1,.30*power),attacking:true}
+ }
+ function glove(s){
+  const guard=add(chest,add(mul(front,.28),add(mul(up,.095),mul(across,side*s*.17))));
+  const out=add(chest,add(mul(front,s<0?.09:.16),add(mul(up,s<0?.09:-.18),mul(across,side*s*(s<0?.37:.40)))));
+  return lerp(guard,out,blend*(.45+.45*power))
+ }
+ return {hip,chest,up,axes,front,across,pel,waist,face,ear,headUp,shoulders,pelvis,blend,limbPose,glove,power}
+}
+// Distinct stylized animation profiles. Coordinates are render-only offsets in the
+// shared mat frame, not changes to fighter physics or grappling rules.
+const grappleMotion17={
+ 'Guillotine':[[.08,-.04,-.13],[.03,.08,.07],[-.12,.07,.14],[.08,.02,-.08]],
+ 'Standing guillotine':[[.08,-.04,-.13],[.03,.08,.07],[-.12,.07,.14],[.08,.02,-.08]],
+ 'Arm triangle':[[.07,-.10,.08],[-.02,.04,-.07],[.04,-.09,.19],[-.06,.06,-.15]],
+ 'North–south choke':[[.13,-.08,-.04],[-.05,.01,.06],[-.13,-.09,-.15],[.08,.03,.14]],
+ 'Kimura':[[.02,.09,.14],[-.05,.045,-.12],[.09,.11,-.18],[-.10,.09,.16]],
+ 'Armbar':[[-.22,-.04,.17],[.10,.10,-.07],[-.20,.06,.12],[.09,.16,-.07]],
+ 'Triangle':[[-.10,.13,.03],[.02,-.12,.04],[.07,.14,-.10],[-.07,.10,.14]],
+ 'Omoplata':[[-.14,.10,-.23],[.05,-.07,.11],[.15,-.08,-.10],[-.06,.08,.16]],
+ 'Rear naked choke':[[-.14,.13,-.14],[.07,.08,.09],[.08,.12,-.18],[-.06,.10,.12]],
+ 'Advance':[[.08,.12,.04],[-.05,.035,-.07],[.12,.07,-.05],[-.08,.05,.08]],
+ 'Recover guard':[[-.06,.12,-.11],[.06,.035,.08],[-.13,.12,.06],[.10,.09,-.08]],
+ 'North–south':[[.12,.08,-.17],[-.07,.04,.05],[-.13,.04,.09],[.10,.04,-.05]],
+ 'Side saddle':[[.04,.14,.18],[-.02,.025,-.08],[.14,.04,-.04],[-.08,.05,.10]],
+ 'Crucifix':[[.12,.07,-.16],[-.05,.04,.09],[.16,.07,.11],[-.11,.075,-.08]],
+ 'Side control':[[.10,.06,.10],[-.07,.035,-.06],[.08,.05,-.17],[-.06,.05,.12]],
+ 'Rubber guard':[[-.08,.13,-.10],[.06,.03,.08],[-.05,.14,.16],[.09,.07,-.05]],
+ 'Cage butterfly':[[-.09,.16,.05],[.08,.07,-.03],[.10,.10,.13],[-.09,.06,-.09]],
+ 'Sweep':[[-.10,.17,.18],[.08,.10,-.17],[.10,.07,.10],[-.08,.08,-.11]],
+ 'Stand up':[[-.08,.20,.09],[.06,.11,-.08],[-.12,.13,.06],[.12,.08,-.05]],
+ 'Walk up':[[-.13,.23,-.06],[.08,.08,.06],[.10,.16,-.10],[-.08,.06,.08]],
+ 'Roll out':[[-.12,.11,.22],[.07,.06,-.10],[-.09,.08,.11],[.06,.09,-.10]],
+ 'Sprawl':[[-.18,.08,.05],[.10,.06,-.05],[-.13,.03,.12],[.10,.04,-.09]],
+ 'Posture up':[[-.10,.18,0],[.03,.04,0],[-.12,.13,.08],[.06,.08,-.08]]
+};
+function grappleName17(n){return (n||'').replace(/North-south/g,'North–south')}
+function matMotion17(f,w,time,p){
+ const a=w.action,s=w.sub,n=grappleName17(s?.name||a?.name||(w.grip>.015?w.lastHold:'')),profile=grappleMotion17[n];
+ if(!profile||w.t<.6||w.roll>0)return p;
+ const actor=(s?.by??a?.by??w.lastHoldBy??w.top)===f.id,sign=actor?1:-1;
+ const isHold=!!s||(!a&&w.grip>.015);
+ const smooth=x=>clamp(x)**2*(3-2*clamp(x));
+ const progress=a?clamp(a.t/a.duration):0;
+ const envelope=isHold?clamp(w.grip||0)*(.86+.14*sin((s?.t??time)*5.4)):sin(PI*progress)**2;
+ const d=profile[actor?0:1],h=profile[actor?2:3];
+ const V=(x,y,z)=>[cos(w.yaw)*x-sin(w.yaw)*z,y,sin(w.yaw)*x+cos(w.yaw)*z];
+ const delta=(v,g=1)=>V(v[0]*g*envelope,v[1]*g*envelope,v[2]*g*envelope);
+ const shift=(v,d,g=1)=>add(v,delta(d,g));
+ const old=p.limbs,hip=shift(p.hip,d,.53),chest=shift(p.chest,d,1);
+ const up=unit(sub(chest,hip)),right=unit(cross(p.F,up)),front=unit(cross(up,right));
+ const headUp=unit(add(up,mul(front,.13))),face=unit(cross(headUp,right));
+ return {...p,hip,chest,V:up,S:right,F:front,headUp,face,limbs:(side,a,guard)=>{
+  const q=old(side,a,guard),lr=side*(f.id?-1:1),hand=shift(q.hand,[h[0],h[1],h[2]*(lr<0?1:-.55)],1);
+  const elbow=lerp(q.elbow,add(q.elbow,sub(hand,q.hand)),.62);
+  let leg= n==='Triangle'||n==='Omoplata'||n==='Armbar'||n==='Rubber guard'||n==='Cage butterfly'?1:n==='Sweep'||n==='Roll out'? .78:.22;
+  const off=[d[0]*.62,max(0,d[1])*.65,d[2]*(lr<0?1:-.54)];
+  const knee=shift(q.knee,off,leg),ankle=shift(q.ankle,off,leg*.64),toe=add(q.toe,sub(ankle,q.ankle));
+  ankle[1]=max(.065,ankle[1]);toe[1]=max(.025,toe[1]);knee[1]=max(.085,knee[1]);hand[1]=max(.095,hand[1]);elbow[1]=max(.085,elbow[1]);
+  return {knee,ankle,toe,hand,elbow}
+ }}
+}
+
 // Coordinates share one frame fixed to the canvas. Both bodies use the same contact points.
 function matPose(f,w,time){
  const top=w.top===f.id,side=f.id?-1:1;
@@ -1778,8 +1874,8 @@ function matPose(f,w,time){
  function select(g,h,m,c){let shapes=[g,h,m,c,c,g,c,c,g];return lerp(shapes[from],shapes[stage],alpha)}
  const ps=select([0,0,0],[1,0,0],[0,1,0],[0,0,1]),[half,mount,sc]=ps;
  const grip=w.grip,holdName=w.sub?.name||w.lastHold;
- const triangle=holdName==='Triangle'?grip:0,kimura=/Kimura|Armbar|Omoplata/.test(holdName||'')?grip:0,arm=holdName==='Arm triangle'?grip:0,choke=/Guillotine|choke/i.test(holdName||'')?grip:0;
- let upstrike=top&&f.move?sin(clamp(f.elapsed/f.move.contact)*PI):0;
+ const triangle=holdName==='Triangle'?grip:0,kimura=holdName==='Kimura'?grip:0,arm=holdName==='Arm triangle'?grip:0,choke=/Guillotine/i.test(holdName||'')?grip:0;
+ let upstrike=top&&f.move?sin(clamp(f.elapsed<f.move.contact?f.elapsed/f.move.contact:(f.move.total-f.elapsed)/(f.move.total-f.move.contact))*PI/2)**2:0;
  const posture=w.raise*(1-grip),breath=.009*sin(4.6*time+.8*f.id);
  const attempt=effort*(action?.by===f.id?1:.48);
  const pin=arm+choke+triangle;
@@ -1815,8 +1911,8 @@ function matPose(f,w,time){
  const standTorso=role?[-.47,1.058,.02]:[.383,.851,0];
  hip=lerp(hip,reset,rising);chest=lerp(chest,standTorso,rising);
  // Penetration step, shoulder against hip, lift and drive into guard.
- const entryHip=role?[-.487,w.power?.426:.536,w.type==='single'?-.136:-.016]:[.218,.861,0];
- const entryChest=role?[-.077,.804,.191]:[.117,1.333,-.022];
+ const entryHip=role?[-.487,w.power?.426:w.type==='pull'?.74:.536,w.type==='single'?-.136:-.016]:[.218,w.type==='pull'?.68:.861,0];
+ const entryChest=role?[-.077,w.type==='pull'?1.18:.804,.191]:[.117,w.type==='pull'?1.10:1.333,-.022];
  hip=lift(lerp(entryHip,hip,dump),(role?.083:.213)*bend);
  chest=lift(lerp(entryChest,chest,dump),(role?.044:.106)*bend);
  if(!role){chest[0]+=.219*bend;hip[0]+=.078*bend}
@@ -1880,7 +1976,7 @@ function matPose(f,w,time){
  toe=lerp(toe,[step+.263*(role?1:-1),.037,q*.274],rising);
  hand=lerp(hand,[step,.849,q*.226],rising);
  let kn=role?[left?-.115:-.537,left?.225:.352,q*.173]:[.053,.459,q*.171];
- if(w.type==='single'&&!role&&left)kn=[-.092,.67,-.23];let ft=role?[left?-.505:-.949,.08,q*.229]:[left?.314:.123,.078,q*.204];
+ if(w.type==='single'&&!role&&left)kn=[-.092,.67,-.23];if(w.type==='pull'){kn=role?[-.10,.36,q*.20]:[.05,.51,q*.27];}let ft=role?[left?-.505:-.949,.08,q*.229]:[left?.314:.123,.078,q*.204];
  let grasp=role?[.262,.558,q*.178]:[-.115,.963,q*.221+.141];
  knee=lift(lerp(kn,knee,dump),bend*(role?.035:.196));
  ankle=lift(lerp(ft,ankle,dump),bend*(role?.024:.256));
@@ -1890,8 +1986,8 @@ function matPose(f,w,time){
  let map=x=>P(spinPoint(x));
  return {knee:map(knee),ankle:map(ankle),hand:map(hand),toe:map(toe),elbow:map(elbow)}
  }
- let result={hip:P(hip),chest:P(chest),F,S,V,headUp,face,limbs,weight:shot*(1-smooth((progress-.63)/.37)*(action?.name==='Stand up'?1:0))};
- if(w.roll>0&&w.original){
+ let result=matMotion17(f,w,time,{hip:P(hip),chest:P(chest),F,S,V,headUp,face,limbs,weight:shot*(1-smooth((progress-.63)/.37)*(action?.name==='Stand up'?1:0))});
+ if(w.roll>0&&w.original?.[f.id]){
  let before=w.original[f.id],phase=1-smooth(w.roll/.455),arc=sin(PI*phase);
  let outward=top?1:-1;
  const shift=(old,next,amount)=>{let q=add(lerp(old,next,phase),v(0,amount*.6*arc,outward*amount*arc));q[1]=max(.056,q[1]);return q};
@@ -2242,7 +2338,7 @@ function rig(f,time){
  if(!w&&!f.post)base[1]+=f.move?.flying?.265*driveKnee:f.move?.cage?.191*ext:0;
  let ground=w?1:0,grounded=!!w,drive=0;
  const kp=spin||roundhouse?kickPose(f,key,t,mid,distanceNow,base,side,scale,phase):null;
- const gp=w?matPose(f,w,time):null;
+ const gp=w?matPose(f,w,time):!f.post&&!kp?exitPose17(f,time):null;
  const mixPose=gp?gp.weight:kp?1:0;
  function p(x,y,z){return add(base,mul(add(add(mul(F,x),mul(V,y)),mul(S,z*side)),scale))}
  function between(a,b,len,aim){
@@ -2275,8 +2371,8 @@ function rig(f,time){
  ({hip,chest,front,across,pel,waist,face,ear,headUp}=kp);
  V=kp.up;
  }else if(gp){
- let start=add([w.base.x,0,w.base.z],mul([cos(w.yaw),0,sin(w.yaw)],top?-.79:.79));
- if(w.action?.name==='Stand up'&&w.action.t/w.action.duration>.5){
+ let start=w?add([w.base.x,0,w.base.z],mul([cos(w.yaw),0,sin(w.yaw)],top?-.79:.79)):base;
+ if(w?.action?.name==='Stand up'&&w.action.t/w.action.duration>.5){
  let shift=sub(start,base);hip=add(hip,shift);chest=add(chest,shift);base=start
  }
  hip=lerp(hip,gp.hip,mixPose);chest=lerp(chest,gp.chest,mixPose);
@@ -2328,7 +2424,7 @@ if(!f.id)hideEnd=count;
  let leg=add(hip,mul(waist,s*side*(style.rauf?.08:.091))),walk=sin(f.step)*s*f.walk,lift=max(0,cos(f.step)*s)*f.walk;
  let ankle=p(-s*(.325+.033*kick)+walk*.133,.072+.087*lift,.157*s);
  if(s===1)ankle=lerp(ankle,p(clamp(distance(f,fighters[1-f.id])-.16,.68,1.04),1.115,.055),kick);
- const kl=kp?.limbPose(s),glimb=gp?.limbs(s,s<0?jab:hook,guard);
+ const kl=kp?.limbPose(s),groundStrike=w&&f.move&&((s<0&&f.move.key==='j')||(s>0&&f.move.key==='k'))?ext:0,glimb=gp?.limbs(s,groundStrike,guard);
  if(kl)ankle=kl.ankle;
  if(fly){
  if(s===1){
@@ -2343,13 +2439,13 @@ if(!f.id)hideEnd=count;
  const finalPose=f.post?.limbs[s*side];
  if(finalPose)ankle=finalPose.ankle;
  if(glimb)ankle=lerp(ankle,glimb.ankle,mixPose);
-
+ let reachLeg=0;if(glimb||kl){const ray=sub(ankle,leg),d=hypot(...ray),limitLeg=style.rauf?.956:.905;if(d>limitLeg){reachLeg=d-limitLeg;ankle=add(leg,mul(ray,limitLeg/d))}}
  let knee=between(leg,ankle,style.rauf?.482:.455,add(mul(F,.9),add(mul(S,s*side*.32),mul(V,kick*2))));
  if(s===1)knee=add(knee,mul(V,.115*sin(kick*PI)));
  if(knees&&!f.move?.front&&s===1)knee=lerp(knee,p(.573,1.175,.04),driveKnee);
  if(kl)knee=between(leg,ankle,.458,unit(lerp(add(F,mul(S,side*s*.43)),kl.aim,kp.blend)));
  if(downPose)knee=lerp(knee,p(s===1?-.108:.36,s===1?.072:.466,s*.191),downPose);
- if(glimb)knee=lerp(knee,glimb.knee,mixPose);
+ if(glimb){const desired=lerp(knee,glimb.knee,mixPose);knee=between(leg,ankle,style.rauf?.481:.453,sub(desired,lerp(leg,ankle,.5)));knee[1]=max(.078,knee[1])}
 
  if(finalPose)knee=between(leg,ankle,style.rauf?.48:.452,finalPose.kneeAim);
  const thigh=.867;
@@ -2359,7 +2455,7 @@ if(!f.id)hideEnd=count;
  if(finalPose){toe=finalPose.toe;foot=unit(sub(toe,ankle))}
  if(kl)toe=kl.toe;
  if(glimb)toe=lerp(toe,glimb.toe,mixPose);
- if(glimb||kl)foot=unit(sub(toe,ankle));
+ if(glimb||kl){if(reachLeg){let old=glimb?lerp(p(-s*.325,.072,.157*s),glimb.ankle,mixPose):kl.ankle;toe=add(ankle,mul(unit(sub(toe,old)),.15))}toe[1]=max(.025,toe[1]);foot=unit(sub(toe,ankle))}
  if(fly&&s===1)toe=lerp(toe,add(ankle,add(mul(F,-.105),mul(V,-.095))),air);
  if(knees&&s===1)toe=lerp(toe,add(ankle,mul(V,f.move?.front?.142:-.151)),driveKnee);
 
@@ -2451,6 +2547,7 @@ if(!f.id)hideEnd=count;
  if(s===attackSide)elbow=lerp(elbow,atk.elbow?p(.554,1.508,.092*s):atk.key==='I'?p(.459,1.264,.153*s):p(.427,1.491,.329*s),ext)
  }
  if(glimb){
+ const ray=sub(hand,shoulder),d=hypot(...ray);if(d>.64)hand=add(shoulder,mul(ray,.64/d));
  let pole=sub(glimb.elbow,lerp(shoulder,hand,.5));
  let natural=between(shoulder,hand,.32,add(pole,mul(across,s*side*.105)));
  elbow=lerp(elbow,natural,mixPose);elbow[1]=max(.072,elbow[1])
@@ -3839,7 +3936,7 @@ function resetPose(w){
  for(let f of fighters){f.move=null;f.buffer=0;f.guard=0}
 }
 function flip(w){
- w.original=fighters.map(f=>matPose(f,{...w,original:null,roll:0},clock));w.top=1-w.top;w.pos=0;w.roll=.455;w.previous=0;w.changed=-1;
+ w.rollFrom17={...w,original:null,rollFrom17:null,roll:0,action:null,sub:null,pending:null,pending1:null};w.original=fighters.map(f=>matPose(f,w.rollFrom17,clock));w.top=1-w.top;w.pos=0;w.roll=.455;w.previous=0;w.changed=-1;
  for(let f of fighters)f.yaw+=PI;
  resetPose(w);w.delay=.48;w.ai=level.wait;shake=.032;tone(100,.17,.20,.27)
 }
@@ -3903,7 +4000,7 @@ function deny(h,defender){
 function finishMove(h){
  let w=wrestle;w.action=null;w.pending=null;w.delay=.26;
  if(h.submission){
- w.posture=false;w.lastHold=h.name;w.pending1=null;
+ w.posture=false;w.lastHold=h.name;w.lastHoldBy=h.by;w.pending1=null;
  for(const f of fighters){f.move=null;f.buffer=0;f.guard=0}
  w.sub={id:++submissionSerial,by:h.by,name:h.name,pressure:.5,t:0,duration:SUB_DURATION,attackTaps:0,defendTaps:0,aiNext:.36,attackRate:{tokens:4,last:null},defendRate:{tokens:4,last:null}};
  w.noteTime=0;speak9('desk','sub');tone(173,.24,.12,.55);return
@@ -3911,7 +4008,7 @@ function finishMove(h){
  if(h.name==='Pull guard'){
  w.clinch=null;w.top=1-h.by;w.yaw+=PI;w.pos=0;w.t=0;w.landed=false;w.defense=false;w.ai=level.wait;w.delay=.99;w.grip=w.raise=w.flank=w.roll=0;w.type='pull';w.ga=h.by?-.43:.43;return
  }
- if(['Stand up','Walk up','Roll out','Sprawl'].includes(h.name)){stand(h.name.toUpperCase());return}
+ if(['Stand up','Walk up','Roll out','Sprawl'].includes(h.name)){w.action=h;stand(h.name.toUpperCase());return}
  if(h.name==='Sweep'){flowGain10(fighters[h.by],AR10(fighters[h.by])?29:13);flip(w);note(h.by?'CPU swept you':'Reversal!');return}
  if(h.name==='Posture up'){w.posture=true;note('Postured up  ·  Stronger strikes');return}
  w.previous=w.pos;w.changed=w.t-.219;
@@ -4018,7 +4115,7 @@ function computerGround(b){
 }
 function roll(dt){
  const w=wrestle,[a,b]=fighters;
- w.early=max(0,(w.early||0)-dt);w.t+=dt;w.roll=max(0,(w.roll||0)-dt);if(!w.roll)w.original=null;if(w.sub)w.lastHold=w.sub.name;w.delay-=dt;w.lock-=dt;w.cpuBlock-=dt;w.noteTime-=dt;w.fresh-=dt;
+ w.early=max(0,(w.early||0)-dt);w.t+=dt;w.roll=max(0,(w.roll||0)-dt);if(!w.roll){w.original=null;w.rollFrom17=null;}if(w.sub)w.lastHold=w.sub.name;w.delay-=dt;w.lock-=dt;w.cpuBlock-=dt;w.noteTime-=dt;w.fresh-=dt;
  if(w.fresh<0)w.ga*=Math.exp(-dt*.15);
  if(NET.on){w.cpuBlock=NET.rb()?1:0;w.cpuLow=NET.rl()}
  w.raise=mix(w.raise,w.posture?1:0,1-Math.exp(-dt*9));
@@ -4133,7 +4230,7 @@ function shoot(f,e,type='double',power=false){
 function stand(reason){
  if(reason!=='RESET')speak9('desk',reason==='SPRAWL'?'save':'escape');
  let w=wrestle;
- for(let f of fighters){let s=f.id===w.top?-1:1;
+ for(let f of fighters){f.exit17=captureExit17(f,w);let s=f.id===w.top?-1:1;
  f.x=w.base.x+cos(w.yaw)*s*.79;f.z=w.base.z+sin(w.yaw)*s*.79;limit(f);f.move=null;f.guard=0;f.buffer=0;f.stun=.21}
  waitForRelease=grappleHeld();wrestle=null;grappleCooldown=level.cooldown;thinking=0;grappleUI();say(reason,.55)
 }
@@ -4223,7 +4320,7 @@ function render(dt){
  const [a,b]=fighters,aspect=innerWidth/innerHeight,w=wrestle;
  let yaw=w?a.yaw:Math.atan2(b.z-a.z,b.x-a.x),k=1-Math.exp(-dt*12);
  follow=snap?yaw:follow+Math.atan2(sin(yaw-follow),cos(yaw-follow))*k;
- if(keys.has('q')||keys.has('e')){orbit+=dt*1.9*(+keys.has('e')-keys.has('q'));lookTimer=1.5}
+ if(!w?.sub&&(keys.has('q')||keys.has('e'))){orbit+=dt*1.9*(+keys.has('e')-keys.has('q'));lookTimer=1.5}
  if(mode==='fight'&&!drag&&cam!==3&&cam!==0&&(lookTimer-=dt)<0){
  orbit=Math.atan2(sin(orbit),cos(orbit))*Math.exp(-dt*4.4);pitch*=Math.exp(-dt*4.4)}
  let ang=moveAngle(),dir=[cos(ang),0,sin(ang)],side=cross(dir,Y);
@@ -5032,7 +5129,7 @@ function attempt10(f,type,power=false){
  if(w?.clinch&&(w.delay>0||w.action||w.sub))return;
  if(type==='tie'||type==='under'){
  if(!w)handFight10(f,e,type==='tie'?'Collar tie':'Over–under');
- else if(!w.sub){w.clinch=type==='tie'?'Collar tie':'Over–under';w.delay=.36;gain(f.id,.09);spend(f,6)}
+ else if(!w.sub){w.pummel17={t:w.t,from:w.clinch};w.clinch=type==='tie'?'Collar tie':'Over–under';w.delay=.36;gain(f.id,.09);spend(f,6)}
  return
  }
  if(!f.id&&assisted10('shot')&&f.sp>42&&e.sp+12<f.sp)power=true;
@@ -5131,23 +5228,54 @@ function clinchDir10(dir,id=0){
  if(dir===3){stand('BREAK');return}
  if(dir===1){attempt10(f,'double',!id&&boosting());return}
  if(f.sp<5)return;
- if(w.top!==id){w.yaw+=PI;w.top=id}w.clinch=w.clinch==='Collar tie'?'Over–under':'Collar tie';w.delay=.38;spend(f,5);gain(id,.12)
+ if(w.top!==id){w.yaw+=PI;w.top=id}w.pummel17={t:w.t,from:w.clinch};w.clinch=w.clinch==='Collar tie'?'Over–under':'Collar tie';w.delay=.38;spend(f,5);gain(id,.12)
 }
-function clinchPose10(f){
- const w=wrestle,top=w.top===f.id,s=top?-1:1,side=top?1:-1;
- const choke=(w.sub?.name||w.lastHold||'').includes('Rear');
- let angle=w.yaw+(top?0:PI*(choke?1-clamp(w.grip||0):1)),h=.878+.014*sin(clock*5+f.id),v=f.grab?sin(PI*f.grab/.37):0;
- let p=pose8([f.x+sin(angle)*.052,h,f.z-cos(angle)*.052],angle+PI/2,.237-.093*v,.17*side,.19*side,-.19);
+function clinchData17(f,w){
+ const top=w.top===f.id,s=top?-1:1,side=top?1:-1;
+ const name=w.sub?.name||(w.grip>.02?w.lastHold:'')||w.action?.name||'',actor=(w.sub?.by??w.action?.by??w.lastHoldBy??w.top)===f.id;
+ const g=clamp(w.grip||0),rear=name==='Rear naked choke'?g:0,frontHold=name==='Standing guillotine'||name==='Guillotine'?g:0;
+ const action=w.action,progress=action?clamp(action.t/action.duration):0,effort=sin(PI*progress)**2;
+ const pull=name==='Pull guard'?effort:0,breaking=name==='Break'?effort:0;
+ const angle=w.yaw+(top?0:PI*(1-rear));
+ let h=.878+.014*sin(clock*5+f.id)-pull*(actor?.18:.075)-frontHold*(actor?.025:.115);
+ const v=f.grab?sin(PI*f.grab/.37):0;
+ const reach=rear*(actor?.18:-.04);
+ let p=pose8([f.x+sin(angle)*.052+cos(w.yaw)*s*(.09*breaking-reach),h,f.z-cos(angle)*.052+sin(w.yaw)*s*(.09*breaking-reach)],angle+PI/2,.237-.093*v+frontHold*(actor?.07:.22)+pull*.17,.17*side+.13*rear*side,.19*side,-.19-frontHold*.20);
+
  for(let j of [-1,1]){
  let knee=f.tieAttack==='knee'&&j>0?v:0;
  let ankle=p.at(.162*j,.073-h+.683*knee,-.252*j+.373*knee);
- let hand=p.upper(j*.142,w.clinch==='Collar tie'&&j<0?.137:-.092,j<0?.473:.367);
- hand=lerp(hand,p.upper(j*.136,.104,.386),clamp(w.grip||0));
+ const q=w.pummel17?clamp((w.t-w.pummel17.t)/.36):1,blend=q*q*(3-2*q),tie=mix(w.pummel17?.from==='Collar tie'?1:0,w.clinch==='Collar tie'?1:0,blend);
+ let hand=p.upper(j*(.142+.046*(1-tie)),j<0?mix(-.092,.137,tie):-.092,j<0?mix(.385,.473,tie):.367);
+ hand=lerp(hand,p.upper(j*.136,.104,.386),g);
+ if(frontHold)hand=lerp(hand,p.upper(j*(actor?.20:.14),actor?.06:.18,actor?.39:.24),frontHold);
+ if(rear)hand=lerp(hand,p.upper(j*(actor?.12:.20),actor?.12:.10,actor?.42:.19),rear);
+ if(pull)hand=lerp(hand,p.upper(j*.21,-.14,.37),pull);
+ if(breaking)hand=lerp(hand,p.upper(j*.18,.03,.44),breaking);
+
  if(v&&j>0&&!knee)hand=lerp(hand,p.upper(-.083,.129,f.tieAttack==='elbow'?.205:.337),v);
  if(f.guard>.2)hand=lerp(hand,p.upper(.135*j,f.low?-.158:.151,.207),f.guard);
  joint8(p,j,ankle,hand,add(p.pel,mul(Y,-.29)))
  }
- f.post=p;rig(f,clock);f.post=null
+ return p
+}
+function clinchPose10(f){
+ f.post=clinchData17(f,wrestle);try{rig(f,clock)}finally{f.post=null}
+}
+function exitPose17(f,time){
+ const a=f.exit17;if(!a||time<a.start||time-a.start>=.38)return null;
+ const q=clamp((time-a.start)/.38),weight=(1-q*q*(3-2*q));
+ return {...a,weight,limbs:s=>a.limbs[s*(f.id?-1:1)]}
+}
+function captureExit17(f,w){
+ const p=w.clinch?clinchData17(f,w):matPose(f,w,clock),side=f.id?-1:1,limbs={};
+ for(let s of [-1,1]){
+  if(w.clinch){
+   const q=p.limbs[s*side];
+   limbs[s*side]={...q,knee:lerp(p.hip,q.ankle,.54),elbow:lerp(p.chest,q.hand,.5)}
+  }else limbs[s*side]=p.limbs(s,0,0)
+ }
+ return {start:clock,hip:p.hip,chest:p.chest,V:p.V,S:p.S||p.across,F:p.F||p.front,headUp:p.headUp,face:p.face,limbs}
 }
 function subOptions10(w,id){
  if(w.clinch)return ['Standing guillotine','Rear naked choke','Pull guard','Break'];
@@ -5302,6 +5430,8 @@ function flipW(w){
  if(!w)return;w.top=1-w.top;w.ga=-w.ga;
  if(w.action&&w.action.by!=null)w.action.by=1-w.action.by;
  if(w.sub&&w.sub.by!=null)w.sub.by=1-w.sub.by;
+ if(w.lastHoldBy!=null)w.lastHoldBy=1-w.lastHoldBy;
+ if(w.rollFrom17)w.rollFrom17.top=1-w.rollFrom17.top;
  if(w.original)w.original.reverse();
  [w.pending,w.pending1]=[w.pending1??null,w.pending??null];
  [w.early,w.early1]=[w.early1||0,w.early||0];
@@ -5382,7 +5512,7 @@ function applySnap(st){
  const prev=mode,prevRound=roundNo;
  if(mode==='intro'){if(st.m==='intro')return;NET.quiet(()=>goLive9())}
  fighters=st.f;fighters.reverse();for(const f of fighters)f.id=1-f.id;
- wrestle=st.w;if(wrestle){wrestle.roll=0;wrestle.original=null;flipW(wrestle)}
+ wrestle=st.w;if(wrestle){wrestle.original=null;flipW(wrestle);if(wrestle.roll>0&&wrestle.rollFrom17){wrestle.original=fighters.map(f=>matPose(f,wrestle.rollFrom17,clock))}else wrestle.roll=0}
  remaining=st.r;clock=st.c;roar=st.ro;shake=st.sh;splash=st.sp;slow=st.sl;finishTime=st.ft;grappleCooldown=st.gc;submissionWin=st.sw;endCause=st.ec;breakTime=st.bt;roundNo=st.rn;
  cards=st.cd.map(c=>[c[1],c[0]]);drops.length=0;for(const d of st.dr)drops.push(d);
  if(st.m==='post'){mode='down';startFilm();return}
