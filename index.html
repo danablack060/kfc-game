@@ -659,7 +659,7 @@ main:has(#subChallenge:not([hidden])) :is(#grappleCard,#gaBox,#touch,#guide,#qui
 <dt>Denials</dt><dd>Hold Space / RT and match the incoming arrow after it appears. Early guesses leave you exposed. Tap Space / RT during your own transition or shot to fake.</dd>
 <dt>Ground strikes</dt><dd>J / K or X / Y for a punch or elbow. Hold F / LT to target the body. Low guard protects the body.</dd>
 <dt>Bottom escapes</dt><dd>Space + F or LT + RT to reverse. Try Z / LB with a direction for rubber guard, roll out, sprawl or cage escapes near the fence.</dd>
-<dt>Submissions</dt><dd>Hold F / LT to see holds, then choose a move. Tap E (keyboard), X / Square (controller), or the on-screen button repeatedly. More taps win the submission or escape; ties escape. Holding the button does not count.</dd>
+<dt>Submissions</dt><dd>Hold F / LT to see holds, then choose a move. Tap E (keyboard), X / Square (controller), or the on-screen button repeatedly. Fill your side of the meter before time runs out. A full attack meter wins by submission; a full defense meter or any timeout returns both fighters to standing. Holding the button does not count.</dd>
 <dt>Assist</dt><dd>G or A suggests a ground move. Hold to auto-advance on Easy or with Grapple Assist. In the clinch, G or A shoots. Clinch Assist extends entry range. Takedown Assist adds reach and chooses power against tired opponents. Submission Assist helps you finish and escape. Grapple combines these three. Striking Assist follows a jab with a cross and hook. LB and LT show alternate options.</dd>
 </dl></div>
 <div class="guidePage10" hidden>
@@ -4035,7 +4035,7 @@ function countSubmissionTap(s,id){
 }
 function registerSubmissionTap(id,challengeId,now=performance.now()){
  const s=wrestle?.sub;
- if(mode!=='fight'||!s||s.id!==challengeId||s.t>=s.duration||submissionWin||!(id===0||id===1))return false;
+ if(mode!=='fight'||!s||s.id!==challengeId||s.t>=s.duration||Math.abs(s.attackTaps-s.defendTaps)>=SUB_LEAD||submissionWin||!(id===0||id===1))return false;
  // Host-side token bucket: real taps count equally, brief network bursts are allowed.
  const rate=id===s.by?s.attackRate:s.defendRate;
  if(rate.last!==null)rate.tokens=min(4,rate.tokens+max(0,now-rate.last)*.025);
@@ -4050,21 +4050,31 @@ function submissionInput(){
 }
 function resolveHold(dt){
  const w=wrestle,s=w.sub,attacker=fighters[s.by],defender=fighters[1-s.by];
+ // Only a completed meter reached before the deadline is a submission victory.
+ const outcome=()=>s.attackTaps-s.defendTaps>=SUB_LEAD?1:s.defendTaps-s.attackTaps>=SUB_LEAD?-1:0;
+ const running=s.t<s.duration;
+ let result=running?outcome():0;
  s.t=min(s.duration,s.t+dt);
- if(!NET.on){
+ if(running&&!result&&!NET.on){
   const cpu=fighters[1],base=[3.7,5.7,7.7][difficulty];
   const rate=trainingCPU10()?(cfg10.cpu===0?0:2.3):base*(.72+.28*cpu.sp/100)*clamp(.84+.18*R(cpu).ground,.75,1.12);
-  if(rate>0)while(s.aiNext<=s.t){countSubmissionTap(s,1);s.aiNext+=(.78+Math.random()*.44)/rate}
+  if(rate>0)while(s.aiNext<=s.t&&s.aiNext<s.duration){
+   countSubmissionTap(s,1);s.aiNext+=(.78+Math.random()*.44)/rate;
+   if((result=outcome()))break;
+  }
  }
  spend(attacker,dt*4.2);spend(defender,dt*4.2);
- const lead=s.attackTaps-s.defendTaps;
- if(lead>=SUB_LEAD||(s.t>=s.duration&&lead>0)){
+ if(result===1){
   submissionWin=true;defender.out=true;return
  }
- if(lead<=-SUB_LEAD||s.t>=s.duration){
-  w.sub=null;w.delay=.53;w.ai=level.wait;w.posture=false;w.pending=w.pending1=null;
-  for(const f of fighters){f.buffer=0;f.guard=0}
-  gain(defender.id,.3);note(s.by?'You escaped':'CPU escaped',1.3);tone(235,.13,.10,.65,'triangle')
+ if(result===-1||s.t>=s.duration){
+  // Capture the current paired pose first so stand() can blend smoothly out of the hold.
+  // Neither fighter is marked out: a timeout or a defensive win resumes the fight standing.
+  gain(defender.id,.3);tone(235,.13,.10,.65,'triangle');
+  stand('SUBMISSION ESCAPED');
+  w.sub=w.action=w.pending=w.pending1=w.lastHold=w.lastHoldBy=null;
+  w.grip=0;w.posture=false;submissionPulseUntil=0;
+  submissionUI();
  }
 }
 function submissionUI(){
@@ -4080,7 +4090,7 @@ function submissionUI(){
  const percent=clamp(s.pressure)*100;
  $('subAttack').style.width=percent+'%';$('subTrack').setAttribute('aria-valuenow',Math.round(percent));
  $('subTimebar').style.transform='scaleX('+clamp(1-s.t/s.duration)+')';
- label('subClock',max(0,s.duration-s.t).toFixed(1)+'s  ·  More taps wins');
+ label('subClock',max(0,s.duration-s.t).toFixed(1)+'s  ·  Fill meter before timeout');
  const tap=$('subTap'),touch=matchMedia('(pointer:coarse)').matches;
  label('subTap',pad.active?'X / □':touch?'TAP':'E');
  label('subHint',mine?'Tap repeatedly to finish':'Tap repeatedly to break free');
@@ -5517,7 +5527,7 @@ NET.send=m=>{if(conn&&conn.open){try{conn.send(m)}catch(e){}}};
 NET.rb=()=>R.keys.has(' ')||R.mouseGuard||!!R.pad.held[7];
 NET.rl=()=>R.keys.has('f')||!!R.pad.held[6];
 NET.rg=()=>R.keys.has('g')||!!R.pad.held[0];
-NET.globalSay=t=>/^(ROUND|TAP|TIME|TKO|KO|SPRAWL|BREAK|FRAMED|RESET|PUSH OFF|SHOT FAKE|STAND UP|WALK UP|ROLL OUT|ESCAPE)/.test(t);
+NET.globalSay=t=>/^(ROUND|TAP|TIME|TKO|KO|SPRAWL|BREAK|FRAMED|RESET|PUSH OFF|SHOT FAKE|STAND UP|WALK UP|ROLL OUT|ESCAPE|SUBMISSION ESCAPED)/.test(t);
 function flipW(w){
  if(!w)return;w.top=1-w.top;w.ga=-w.ga;
  if(w.action&&w.action.by!=null)w.action.by=1-w.action.by;
