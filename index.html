@@ -174,7 +174,8 @@ main:has(#menu:not([hidden])) #strikeCard,main:has(#ground:not([hidden])) #strik
 #guide span{font-size:12px}
 #guide kbd{font-size:12px;min-width:22px}
 #touch #extra,#touch #head18{display:none}
-@media(max-width:840px),(pointer:coarse){#touch #head18{position:absolute;display:flex;gap:4px;left:3%;right:3%;justify-content:center;bottom:calc(100% + 47px);pointer-events:auto}#touch #head18 button{width:auto;height:32px;min-width:42px;border-radius:6px;padding:0 6px;font-size:10px;background:#162435ee;color:#bdeaff;border-color:#75bded75;touch-action:none}#touch #head18 button.active{background:#ffd337;color:#151b24}#touch #extra{max-width:94%;flex-wrap:wrap}#touch #head18{flex-wrap:wrap}@media(max-width:560px){#touch #head18{bottom:calc(100% + 84px)}#touch #extra{left:3%;right:3%;justify-content:center}}main:has(#ground:not([hidden])) #touch #head18{display:none}}
+@media(max-width:840px),(pointer:coarse){#touch #head18{position:absolute;display:flex;gap:4px;left:3%;right:3%;justify-content:center;bottom:calc(100% + 47px);pointer-events:auto}#touch #head18 button{width:auto;height:32px;min-width:42px;border-radius:6px;padding:0 6px;font-size:10px;background:#162435ee;color:#bdeaff;border-color:#75bded75;touch-action:none}#touch #head18 button.active{background:#ffd337;color:#151b24}#touch #extra{max-width:94%;flex-wrap:wrap}#touch #head18{flex-wrap:wrap}main:has(#ground:not([hidden])) #touch #head18{display:none}}
+@media(max-width:560px){#touch #head18{bottom:calc(100% + 84px)}#touch #extra{left:3%;right:3%;justify-content:center}}
 #guide #newMoves{display:flex;gap:5px}
 @media(min-width:1201px) and (max-width:1470px){#guide{left:43%}#brand{font-size:25px}}
 @media(min-width:841px) and (max-width:1030px){#guide #newMoves{display:none}}
@@ -2356,8 +2357,9 @@ function rig(f,time){
  const axis=(a)=>[add(mul(F,cos(a)),mul(S,sin(a)*side)),add(mul(F,-sin(a)*side),mul(S,cos(a)))];
  const ev18=headPose18(f);
  if(!w&&!f.post&&!kp){
- hipY-=ev18.dip;
- lean+=ev18.lean+f.walk*(f.run?.104:0);twist+=ev18.twist*side;
+ // Limit lowering in wide/deep stances so the rear knee stays off the mat.
+ hipY-=min(ev18.dip,max(.135,.255+sv18[0]));
+ lean+=ev18.lean+(ev18.dip-min(ev18.dip,max(.135,.255+sv18[0])))*.7+f.walk*(f.run?.104:0);twist+=ev18.twist*side;
  if(f.move?.over||f.move?.elbow||key==='i'&&f.move?.lead||key==='u'&&f.move?.rear)twist=mix(twist,f.move.lead||f.move.key==='W'?.74:-.65,ext)
  }
  const stanceRest18=stanceWeight18*(1-clamp(ext))*(1-fall)*(1-downPose);
